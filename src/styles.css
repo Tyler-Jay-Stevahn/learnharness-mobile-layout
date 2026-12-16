@@ -75,6 +75,40 @@ html[data-lh-mobile-layout="active"] body {
 	-webkit-text-size-adjust: 100%;
 }
 
+/* Keep the top-left Open Sidebar toggle always visible and unblocked on the Graph/Home screen */
+html[data-lh-mobile-layout="active"] header:has(button[aria-label="Open sidebar"]) {
+	z-index: 30 !important;
+}
+
+html[data-lh-mobile-layout="active"] button[aria-label="Open sidebar"][aria-hidden="false"] {
+	background: color-mix(in srgb, var(--card, #1c1c1c) 90%, transparent);
+	border: 1px solid var(--border, #434343);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+
+/* Keep Graph top-right chrome (Search, Chains, Extract files, Settings) clear of the top-left sidebar button */
+html[data-lh-mobile-layout="active"] [data-graph-right-chrome] {
+	right: 8px !important;
+	max-width: calc(100vw - 64px) !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-graph-right-chrome] > div:first-child {
+	flex-wrap: wrap !important;
+	justify-content: flex-end !important;
+	gap: 6px !important;
+	max-width: 100% !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-graph-right-chrome] .graph-chrome-fade-in {
+	width: min(168px, 100%) !important;
+	flex: 1 1 136px !important;
+}
+
+/* Keep the Home Graph folder-filter slot tucked below the top-left sidebar button when present */
+html[data-lh-mobile-layout="active"] [data-testid="graph-folder-filter-slot"] {
+	max-width: calc(100vw - 120px);
+}
+
 /* Full-width 288px slide-over sidebar drawer (keeps chat titles readable, never crushes content) */
 html[data-lh-mobile-layout="active"] aside {
 	position: fixed !important;
