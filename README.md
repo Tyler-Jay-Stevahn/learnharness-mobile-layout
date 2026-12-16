@@ -1,6 +1,6 @@
-# Mobile Layout for LearnHarness (Beta — v0.3.4)
+# Mobile Layout for LearnHarness (Beta — v0.3.5)
 
-> **Status: Beta (`v0.3.4`)** — Built and verified for [`amosblomqvist/learnharness`](https://github.com/amosblomqvist/learnharness) **v0.9.1** (commit [`d283aa11`](https://github.com/amosblomqvist/learnharness/commit/d283aa11)). If you report an issue on a newer LearnHarness release, please include your LearnHarness version/commit.
+> **Status: Beta (`v0.3.5`)** — Built and verified for [`amosblomqvist/learnharness`](https://github.com/amosblomqvist/learnharness) **v0.9.1** (commit [`d283aa11`](https://github.com/amosblomqvist/learnharness/commit/d283aa11)). If you report an issue on a newer LearnHarness release, please include your LearnHarness version/commit.
 
 Responsive mobile browser layout for [LearnHarness](https://learnharness.ai) so you can access your LearnHarness server cleanly from an Android or iOS phone browser while keeping your LearnHarness checkout **100% vanilla** and leaving desktop browsers completely untouched.
 
@@ -40,7 +40,7 @@ Set `PLUGINS_DIR` on the first line if your LearnHarness folder is in a differen
 ```bash
 PLUGINS_DIR="$HOME/learnharness/data/plugins"
 mkdir -p "$PLUGINS_DIR"
-curl -fsSL "https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout/releases/download/v0.3.4/mobile-layout-0.3.4.zip" -o /tmp/mobile-layout.zip
+curl -fsSL "https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout/releases/download/v0.3.5/mobile-layout-0.3.5.zip" -o /tmp/mobile-layout.zip
 rm -rf "$PLUGINS_DIR/mobile-layout/dist"
 unzip -qo /tmp/mobile-layout.zip -d "$PLUGINS_DIR"
 rm -f /tmp/mobile-layout.zip
@@ -52,7 +52,7 @@ rm -f /tmp/mobile-layout.zip
 $PluginsDir = "$HOME\learnharness\data\plugins"
 New-Item -ItemType Directory -Force -Path $PluginsDir | Out-Null
 $ZipPath = Join-Path $env:TEMP "mobile-layout.zip"
-Invoke-WebRequest -Uri "https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout/releases/download/v0.3.4/mobile-layout-0.3.4.zip" -OutFile $ZipPath
+Invoke-WebRequest -Uri "https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout/releases/download/v0.3.5/mobile-layout-0.3.5.zip" -OutFile $ZipPath
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $PluginsDir "mobile-layout\dist")
 Expand-Archive -Path $ZipPath -DestinationPath $PluginsDir -Force
 Remove-Item -Force $ZipPath
@@ -68,7 +68,7 @@ Set `PLUGINS_DIR` on the first line if your LearnHarness folder is in a differen
 PLUGINS_DIR="$HOME/learnharness/data/plugins"
 mkdir -p "$PLUGINS_DIR"
 rm -rf /tmp/learnharness-mobile-layout
-git clone --branch v0.3.4 --depth 1 https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout.git /tmp/learnharness-mobile-layout
+git clone --branch v0.3.5 --depth 1 https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout.git /tmp/learnharness-mobile-layout
 cd /tmp/learnharness-mobile-layout
 npm ci
 npm run install:local -- "$PLUGINS_DIR"
@@ -83,7 +83,7 @@ $PluginsDir = "$HOME\learnharness\data\plugins"
 New-Item -ItemType Directory -Force -Path $PluginsDir | Out-Null
 $BuildDir = Join-Path $env:TEMP "learnharness-mobile-layout"
 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $BuildDir
-git clone --branch v0.3.4 --depth 1 https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout.git $BuildDir
+git clone --branch v0.3.5 --depth 1 https://github.com/Tyler-Jay-Stevahn/learnharness-mobile-layout.git $BuildDir
 Push-Location $BuildDir
 npm ci
 npm run install:local -- "$PluginsDir"

@@ -38,6 +38,10 @@ export function activate(ctx: PluginFrontendContext) {
 		}
 	});
 
+	ctx.onAppEvent(() => {
+		bridge.refresh();
+	});
+
 	ctx.onResync(() => {
 		void ctx.call<MobileLayoutSettings>("getSettings").then(notifySettings).catch(() => {});
 	});

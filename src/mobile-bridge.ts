@@ -74,15 +74,40 @@ function closeSidebar(): void {
 	window.dispatchEvent(new Event("lh:kbd-toggle-sidebar"));
 }
 
+function isVisibleInLayout(el: HTMLElement | null): el is HTMLElement {
+	if (!el || !el.isConnected) return false;
+	if (el.closest("[hidden]")) return false;
+	// React <Activity mode="hidden"> hides kept-alive routes with display:none,
+	// leaving zero client rects even though the nodes remain in document.body.
+	return el.getClientRects().length > 0;
+}
+
 function findChatScroller(): HTMLElement | null {
-	const spacer = document.querySelector<HTMLElement>('[data-testid="dock-spacer"]');
-	let el = spacer?.parentElement ?? null;
-	while (el && el !== document.body) {
-		const style = window.getComputedStyle(el);
-		if ((style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight >= el.clientHeight) {
-			return el;
+	const spacers = document.querySelectorAll<HTMLElement>('[data-testid="dock-spacer"]');
+	for (const spacer of spacers) {
+		if (!isVisibleInLayout(spacer)) continue;
+		let el = spacer.parentElement;
+		while (el && el !== document.body) {
+			const style = window.getComputedStyle(el);
+			if ((style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight >= el.clientHeight) {
+				return el;
+			}
+			el = el.parentElement;
 		}
-		el = el.parentElement;
+	}
+	return null;
+}
+
+const ACTIVE_DOCK_SELECTOR = '[data-testid="question-dock"], [data-testid="practice-dock"], [data-testid="plugin-question-dock"], [data-testid="plugin-problem-dock"]';
+const NATIVE_COLLAPSED_BAR_SELECTOR = '[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]';
+
+function findVisibleActiveDockShell(): HTMLElement | null {
+	const shells = document.querySelectorAll<HTMLElement>("[data-attachment-composer]");
+	for (const shell of shells) {
+		if (!isVisibleInLayout(shell)) continue;
+		if (shell.querySelector(ACTIVE_DOCK_SELECTOR) || shell.querySelector(NATIVE_COLLAPSED_BAR_SELECTOR)) {
+			return shell;
+		}
 	}
 	return null;
 }
@@ -102,6 +127,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	let dockMinimized = false;
 	let lastDockQuestionSignature: string | null = null;
 	let restoringUntil = 0;
+	let isDockDragging = false;
 
 	// Dimmed backdrop behind the full-width 288px slide-over sidebar drawer.
 	const backdrop = document.createElement("div");
@@ -221,12 +247,13 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		}
 	}
 
-	function cleanupQuestionDockToggle(shell?: HTMLElement | null) {
-		document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
-		const targets = shell
-			? [shell]
-			: Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
+	function cleanupQuestionDockToggle(exceptShell?: HTMLElement | null) {
+		if (!exceptShell) {
+			document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
+		}
+		const targets = Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
 		for (const el of targets) {
+			if (exceptShell && el === exceptShell) continue;
 			el.removeAttribute(DOCK_MINIMIZED_ATTR);
 			el.style.removeProperty("transform");
 			el.style.removeProperty("transition");
@@ -285,6 +312,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			if (!lastDetection.active) return;
 			if (event.pointerType === "mouse" && event.button !== 0) return;
 			activePointerId = event.pointerId;
+			isDockDragging = true;
 			startY = event.clientY;
 			startTime = performance.now();
 			lastDy = 0;
@@ -319,6 +347,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			const dy = cancelled ? 0 : (event.clientY - startY || lastDy);
 			const durationMs = performance.now() - startTime;
 			activePointerId = null;
+			isDockDragging = false;
 			handle.classList.remove("is-dragging");
 			try {
 				if (handle.hasPointerCapture(event.pointerId)) {
@@ -344,7 +373,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	}
 
 	function syncQuestionDock(active: boolean) {
-		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		const shell = active ? findVisibleActiveDockShell() : null;
 		if (!shell || !active) {
 			dockMinimized = false;
 			lastDockQuestionSignature = null;
@@ -352,34 +381,36 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			return;
 		}
 
+		// Clean any stale handles left on background/hidden kept-alive route shells.
+		cleanupQuestionDockToggle(shell);
+
 		// Do not interfere with LearnHarness's initial teach-check reveal invitation ("Check your understanding").
 		const isRevealPending = Boolean(shell.querySelector('[data-testid="teach-check-reveal"]'));
 		if (isRevealPending) {
 			dockMinimized = false;
 			lastDockQuestionSignature = null;
-			cleanupQuestionDockToggle(shell);
+			cleanupQuestionDockToggle();
 			return;
 		}
 
-		const questionDock = shell.querySelector<HTMLElement>('[data-testid="question-dock"]');
-		const practiceDock = shell.querySelector<HTMLElement>('[data-testid="practice-dock"]');
-		const nativeCollapsedBar = shell.querySelector<HTMLElement>(
-			'[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]',
-		);
-		const activeDock = questionDock ?? practiceDock;
-
+		const activeDock = shell.querySelector<HTMLElement>(ACTIVE_DOCK_SELECTOR);
+		const nativeCollapsedBar = shell.querySelector<HTMLElement>(NATIVE_COLLAPSED_BAR_SELECTOR);
 		if (!activeDock && !nativeCollapsedBar) {
 			dockMinimized = false;
 			lastDockQuestionSignature = null;
-			cleanupQuestionDockToggle(shell);
+			cleanupQuestionDockToggle();
 			return;
 		}
 
-		const isPractice = Boolean(practiceDock || shell.querySelector('[data-testid="practice-dock-bar"]'));
-		const sigSource = activeDock ?? nativeCollapsedBar!;
-		const signature = `${options.getPathname()}::${isPractice ? "practice" : "question"}::${(sigSource.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80)}`;
+		const isPractice = Boolean(
+			shell.querySelector('[data-testid="practice-dock"], [data-testid="plugin-problem-dock"], [data-testid="practice-dock-bar"]'),
+		);
+		const problemId = shell.querySelector<HTMLElement>("[data-problem]")?.getAttribute("data-problem");
+		const signature = `${options.getPathname()}::${isPractice ? "practice" : "question"}::${
+			problemId ?? (activeDock?.textContent ?? nativeCollapsedBar?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60)
+		}`;
 		if (lastDockQuestionSignature !== null && lastDockQuestionSignature !== signature) {
-			// A brand-new question/problem arrived or route changed — expand it automatically.
+			// A brand-new question/problem arrived or the learner switched to another chat — expand automatically.
 			dockMinimized = false;
 		}
 		lastDockQuestionSignature = signature;
@@ -568,9 +599,13 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	};
 
 	const observer = new MutationObserver((records) => {
+		if (isDockDragging || touchPullTracking) return;
 		for (const rec of records) {
 			const target = rec.target instanceof Element ? rec.target : null;
 			if (target?.hasAttribute(OWNED_ATTR)) continue;
+			if (rec.type === "attributes" && rec.attributeName === "style" && target?.hasAttribute("data-attachment-composer")) {
+				continue;
+			}
 			scheduleSync();
 			return;
 		}
@@ -579,7 +614,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		childList: true,
 		subtree: true,
 		attributes: true,
-		attributeFilter: ["aria-hidden", "aria-current", "hidden"],
+		attributeFilter: ["aria-hidden", "aria-current", "hidden", "style"],
 	});
 
 	// Deliberate bottom-of-chat overscroll pull: when minimized, scrolling normally to the end of
@@ -590,7 +625,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	let touchPullDistance = 0;
 
 	const resetBottomPullVisual = () => {
-		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		const shell = findVisibleActiveDockShell();
 		if (!shell) return;
 		shell.style.removeProperty("--lh-ml-pull-progress");
 		if (shell.style.transform) {
@@ -638,7 +673,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			return;
 		}
 		touchPullDistance = pull;
-		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		const shell = findVisibleActiveDockShell();
 		if (shell) {
 			const progress = Math.min(1, pull / BOTTOM_OVERSCROLL_TRIGGER_PX);
 			shell.style.transition = "none";
@@ -653,7 +688,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		touchPullTracking = false;
 		touchPullDistance = 0;
 		const scroller = findChatScroller();
-		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		const shell = findVisibleActiveDockShell();
 		if (
 			scroller
 			&& shell
