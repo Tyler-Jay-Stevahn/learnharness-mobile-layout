@@ -261,27 +261,51 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 /* Mobile Hide/Show Question toggle bar at the top of an active Question/Practice card */
 .lh-ml-dock-toggle {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
+	gap: 4px;
 	width: 100%;
-	min-height: 36px;
-	padding: 6px 12px;
+	min-height: 40px;
+	padding: 6px 12px 7px;
 	border: none;
-	border-bottom: 1px solid color-mix(in srgb, var(--border, #434343) 70%, transparent);
-	background: color-mix(in srgb, var(--muted, #1c1c1c) 70%, transparent);
-	color: var(--muted-foreground, #8d8d8d);
+	border-bottom: 1px solid var(--border, #434343);
+	background: color-mix(in srgb, var(--accent, #2a2a2a) 62%, var(--card, #1c1c1c));
+	color: color-mix(in srgb, var(--foreground, #e6e6e6) 84%, var(--muted-foreground, #8d8d8d));
 	font-size: 12px;
 	font-weight: 500;
+	letter-spacing: 0.01em;
 	cursor: pointer;
 	touch-action: manipulation;
+	transition: background-color 120ms ease, color 120ms ease;
+}
+
+.lh-ml-dock-toggle:active {
+	background: var(--accent, #2a2a2a);
+	color: var(--foreground, #e6e6e6);
+}
+
+.lh-ml-dock-grip {
+	width: 34px;
+	height: 3px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--foreground, #e6e6e6) 34%, transparent);
+}
+
+.lh-ml-dock-label {
+	line-height: 1.2;
 }
 
 html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-dock-minimized="true"] .lh-ml-dock-toggle {
 	border-bottom: none;
-	min-height: 44px;
+	border-top: 2px solid color-mix(in srgb, var(--lh-accent, var(--foreground, #e6e6e6)) 45%, transparent);
+	min-height: 46px;
 	color: var(--foreground, #e6e6e6);
-	background: var(--card, #1c1c1c);
+	background: color-mix(in srgb, var(--accent, #2a2a2a) 75%, var(--card, #1c1c1c));
+}
+
+html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-dock-minimized="true"] .lh-ml-dock-grip {
+	background: color-mix(in srgb, var(--foreground, #e6e6e6) 48%, transparent);
 }
 
 /* Hide the expanded question/practice form while keeping React mounted so drafts & selections survive */

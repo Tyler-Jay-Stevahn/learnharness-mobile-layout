@@ -249,6 +249,12 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			toggleBtn.type = "button";
 			toggleBtn.className = "lh-ml-dock-toggle";
 			toggleBtn.setAttribute(OWNED_ATTR, "true");
+			const grip = document.createElement("span");
+			grip.className = "lh-ml-dock-grip";
+			grip.setAttribute("aria-hidden", "true");
+			const label = document.createElement("span");
+			label.className = "lh-ml-dock-label";
+			toggleBtn.append(grip, label);
 			toggleBtn.addEventListener("click", (event) => {
 				event.preventDefault();
 				event.stopPropagation();
@@ -258,15 +264,16 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			shell.insertBefore(toggleBtn, shell.firstChild);
 		}
 
+		const labelEl = toggleBtn.querySelector<HTMLElement>(".lh-ml-dock-label");
 		const noun = isPractice ? "problem" : "question";
 		if (dockMinimized) {
 			shell.setAttribute(DOCK_MINIMIZED_ATTR, "true");
-			toggleBtn.textContent = `⌃ Show ${noun} · Ready to answer`;
+			if (labelEl) labelEl.textContent = `⌃ Show ${noun} · Ready to answer`;
 			toggleBtn.setAttribute("aria-expanded", "false");
 			toggleBtn.setAttribute("aria-label", `Show ${noun}`);
 		} else {
 			shell.removeAttribute(DOCK_MINIMIZED_ATTR);
-			toggleBtn.textContent = `⌄ Hide ${noun} · View chat`;
+			if (labelEl) labelEl.textContent = `⌄ Hide ${noun} · View chat`;
 			toggleBtn.setAttribute("aria-expanded", "true");
 			toggleBtn.setAttribute("aria-label", `Hide ${noun} to view chat`);
 		}
