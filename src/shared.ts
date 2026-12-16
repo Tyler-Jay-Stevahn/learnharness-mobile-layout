@@ -174,3 +174,26 @@ export function describeDetectionReason(result: MobileDetectionResult): string {
 			return `Desktop site detected (${result.viewportWidth}×${result.viewportHeight}px)`;
 	}
 }
+
+/**
+ * Pure gesture decision for the mobile question-card drag handle.
+ * - Expanded card: drag downward (>= 36px, or quick downward flick >= 16px) => minimize.
+ * - Minimized card: drag upward (<= -28px, or quick upward flick <= -14px) => restore.
+ * - Simple taps / tiny jitters never toggle state.
+ */
+export function evaluateDockDragDecision(
+	currentlyMinimized: boolean,
+	deltaY: number,
+	durationMs: number,
+): boolean {
+	const safeMs = Math.max(1, durationMs);
+	const velocity = deltaY / safeMs; // px per ms
+	if (!currentlyMinimized) {
+		if (deltaY >= 36) return true;
+		if (deltaY >= 16 && velocity >= 0.35) return true;
+		return false;
+	}
+	if (deltaY <= -28) return false;
+	if (deltaY <= -14 && velocity <= -0.35) return false;
+	return true;
+}

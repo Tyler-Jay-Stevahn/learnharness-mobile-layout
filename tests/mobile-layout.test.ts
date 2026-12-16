@@ -9,6 +9,7 @@ import {
 	DEFAULT_MOBILE_LAYOUT_SETTINGS,
 	describeDetectionReason,
 	detectMobileLayout,
+	evaluateDockDragDecision,
 	isMobileUserAgent,
 	sanitizeMobileLayoutSettings,
 } from "../src/shared.ts";
@@ -99,4 +100,22 @@ test("settings sanitization, clamping, and atomic persistence work cleanly", () 
 	} finally {
 		fs.rmSync(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test("evaluateDockDragDecision requires real drag or flick and ignores taps", () => {
+	// Expanded: simple tap / jitter does not minimize
+	assert.equal(evaluateDockDragDecision(false, 0, 80), false);
+	assert.equal(evaluateDockDragDecision(false, 10, 120), false);
+	// Expanded: drag down past 36px minimizes
+	assert.equal(evaluateDockDragDecision(false, 42, 300), true);
+	// Expanded: quick downward flick >= 16px minimizes
+	assert.equal(evaluateDockDragDecision(false, 20, 40), true);
+
+	// Minimized: simple tap / jitter does not expand
+	assert.equal(evaluateDockDragDecision(true, 0, 80), true);
+	assert.equal(evaluateDockDragDecision(true, -8, 120), true);
+	// Minimized: drag up past -28px restores
+	assert.equal(evaluateDockDragDecision(true, -32, 300), false);
+	// Minimized: quick upward flick <= -14px restores
+	assert.equal(evaluateDockDragDecision(true, -18, 35), false);
 });

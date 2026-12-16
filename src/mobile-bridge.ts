@@ -7,6 +7,7 @@
  */
 import {
 	detectMobileLayout,
+	evaluateDockDragDecision,
 	type MobileDetectionResult,
 	type MobileLayoutSettings,
 } from "./shared.ts";
@@ -205,9 +206,94 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			: Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
 		for (const el of targets) {
 			el.removeAttribute(DOCK_MINIMIZED_ATTR);
-			const btn = el.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
-			btn?.remove();
+			el.style.removeProperty("transform");
+			el.style.removeProperty("transition");
+			const handle = el.querySelector<HTMLElement>(`[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
+			handle?.remove();
 		}
+	}
+
+	function attachDockDragGesture(handle: HTMLElement, shell: HTMLElement) {
+		let activePointerId: number | null = null;
+		let startY = 0;
+		let startTime = 0;
+		let lastDy = 0;
+
+		const resetTransform = (animate: boolean) => {
+			if (animate) {
+				shell.style.transition = "transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+				shell.style.transform = "translateY(0)";
+				window.setTimeout(() => {
+					if (activePointerId === null) {
+						shell.style.removeProperty("transform");
+						shell.style.removeProperty("transition");
+					}
+				}, 190);
+			} else {
+				shell.style.removeProperty("transform");
+				shell.style.removeProperty("transition");
+			}
+		};
+
+		handle.addEventListener("pointerdown", (event: PointerEvent) => {
+			if (!lastDetection.active) return;
+			if (event.pointerType === "mouse" && event.button !== 0) return;
+			activePointerId = event.pointerId;
+			startY = event.clientY;
+			startTime = performance.now();
+			lastDy = 0;
+			handle.classList.add("is-dragging");
+			shell.style.transition = "none";
+			try {
+				handle.setPointerCapture(event.pointerId);
+			} catch {
+				// Ignore if pointer capture is unsupported.
+			}
+		});
+
+		handle.addEventListener("pointermove", (event: PointerEvent) => {
+			if (activePointerId === null || event.pointerId !== activePointerId) return;
+			const dy = event.clientY - startY;
+			lastDy = dy;
+			if (!dockMinimized) {
+				// Dragging down follows finger smoothly; slight rubber-band resistance upward.
+				const offset = dy >= 0 ? Math.min(dy, 200) : Math.max(dy * 0.15, -12);
+				shell.style.transform = `translateY(${offset}px)`;
+			} else {
+				// Dragging up lifts the minimized bar smoothly; tiny resistance downward.
+				const offset = dy <= 0 ? Math.max(dy, -80) : Math.min(dy * 0.15, 10);
+				shell.style.transform = `translateY(${offset}px)`;
+			}
+		});
+
+		const finishDrag = (event: PointerEvent, cancelled: boolean) => {
+			if (activePointerId === null || event.pointerId !== activePointerId) return;
+			const dy = cancelled ? 0 : (event.clientY - startY || lastDy);
+			const durationMs = performance.now() - startTime;
+			activePointerId = null;
+			handle.classList.remove("is-dragging");
+			try {
+				if (handle.hasPointerCapture(event.pointerId)) {
+					handle.releasePointerCapture(event.pointerId);
+				}
+			} catch {
+				// Ignore release errors.
+			}
+
+			const nextMinimized = cancelled
+				? dockMinimized
+				: evaluateDockDragDecision(dockMinimized, dy, durationMs);
+			if (nextMinimized !== dockMinimized) {
+				dockMinimized = nextMinimized;
+				resetTransform(false);
+				syncQuestionDock(lastDetection.active);
+			} else {
+				resetTransform(true);
+			}
+		};
+
+		handle.addEventListener("pointerup", (event: PointerEvent) => finishDrag(event, false));
+		handle.addEventListener("pointercancel", (event: PointerEvent) => finishDrag(event, true));
 	}
 
 	function syncQuestionDock(active: boolean) {
@@ -219,7 +305,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			return;
 		}
 
-		// Only show the Hide/Show toggle when an expanded Question or Practice dock is active
+		// Only show the drag handle when an expanded Question or Practice dock is active
 		// (and NOT already collapsed into LearnHarness's own bar / reveal invitation).
 		const hasNativeCollapsedBar = Boolean(
 			shell.querySelector('[data-testid="question-dock-bar"], [data-testid="teach-check-reveal"], [data-testid="practice-dock-bar"]'),
@@ -243,39 +329,32 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		}
 		lastDockQuestionSignature = signature;
 
-		let toggleBtn = shell.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
-		if (!toggleBtn) {
-			toggleBtn = document.createElement("button");
-			toggleBtn.type = "button";
-			toggleBtn.className = "lh-ml-dock-toggle";
-			toggleBtn.setAttribute(OWNED_ATTR, "true");
+		let handle = shell.querySelector<HTMLElement>(`[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
+		if (!handle) {
+			handle = document.createElement("div");
+			handle.className = "lh-ml-dock-toggle";
+			handle.setAttribute(OWNED_ATTR, "true");
+			handle.setAttribute("role", "group");
 			const grip = document.createElement("span");
 			grip.className = "lh-ml-dock-grip";
 			grip.setAttribute("aria-hidden", "true");
 			const label = document.createElement("span");
 			label.className = "lh-ml-dock-label";
-			toggleBtn.append(grip, label);
-			toggleBtn.addEventListener("click", (event) => {
-				event.preventDefault();
-				event.stopPropagation();
-				dockMinimized = !dockMinimized;
-				syncQuestionDock(lastDetection.active);
-			});
-			shell.insertBefore(toggleBtn, shell.firstChild);
+			handle.append(grip, label);
+			attachDockDragGesture(handle, shell);
+			shell.insertBefore(handle, shell.firstChild);
 		}
 
-		const labelEl = toggleBtn.querySelector<HTMLElement>(".lh-ml-dock-label");
+		const labelEl = handle.querySelector<HTMLElement>(".lh-ml-dock-label");
 		const noun = isPractice ? "problem" : "question";
 		if (dockMinimized) {
 			shell.setAttribute(DOCK_MINIMIZED_ATTR, "true");
-			if (labelEl) labelEl.textContent = `⌃ Show ${noun} · Ready to answer`;
-			toggleBtn.setAttribute("aria-expanded", "false");
-			toggleBtn.setAttribute("aria-label", `Show ${noun}`);
+			if (labelEl) labelEl.textContent = `⌃ Drag up to return to ${noun}`;
+			handle.setAttribute("aria-label", `Drag up to return to ${noun}`);
 		} else {
 			shell.removeAttribute(DOCK_MINIMIZED_ATTR);
-			if (labelEl) labelEl.textContent = `⌄ Hide ${noun} · View chat`;
-			toggleBtn.setAttribute("aria-expanded", "true");
-			toggleBtn.setAttribute("aria-label", `Hide ${noun} to view chat`);
+			if (labelEl) labelEl.textContent = `⌄ Drag down to view chat`;
+			handle.setAttribute("aria-label", `Drag down to hide ${noun} and view chat`);
 		}
 	}
 

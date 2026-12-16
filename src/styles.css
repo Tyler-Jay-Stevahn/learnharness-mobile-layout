@@ -258,7 +258,7 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 	max-height: 46dvh !important;
 }
 
-/* Mobile Hide/Show Question toggle bar at the top of an active Question/Practice card */
+/* Mobile drag handle at the top of an active Question/Practice card */
 .lh-ml-dock-toggle {
 	display: flex;
 	flex-direction: column;
@@ -275,12 +275,15 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 	font-size: 12px;
 	font-weight: 500;
 	letter-spacing: 0.01em;
-	cursor: pointer;
-	touch-action: manipulation;
+	cursor: grab;
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: none;
 	transition: background-color 120ms ease, color 120ms ease;
 }
 
-.lh-ml-dock-toggle:active {
+.lh-ml-dock-toggle.is-dragging {
+	cursor: grabbing;
 	background: var(--accent, #2a2a2a);
 	color: var(--foreground, #e6e6e6);
 }
