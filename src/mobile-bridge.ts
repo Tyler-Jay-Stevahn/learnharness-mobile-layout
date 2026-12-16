@@ -15,6 +15,7 @@ const OWNED_ATTR = "data-lh-ml-owned";
 const ROOT_ACTIVE_ATTR = "data-lh-mobile-layout";
 const ROOT_TOUCH_ATTR = "data-lh-mobile-touch";
 const SETTINGS_VIEW_ATTR = "data-lh-mobile-settings-view";
+const DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized";
 const LOCAL_TIP_KEY = "lh-mobile-layout-tip-dismissed";
 
 export interface MobileBridgeOptions {
@@ -77,6 +78,8 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	const initializedDialogs = new WeakSet<HTMLElement>();
 	const attachedDialogs = new WeakSet<HTMLElement>();
 	let currentSectionTestId: string | null = null;
+	let dockMinimized = false;
+	let lastDockQuestionSignature: string | null = null;
 
 	// Dimmed backdrop behind the full-width 288px slide-over sidebar drawer.
 	const backdrop = document.createElement("div");
@@ -196,6 +199,79 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		}
 	}
 
+	function cleanupQuestionDockToggle(shell?: HTMLElement | null) {
+		const targets = shell
+			? [shell]
+			: Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
+		for (const el of targets) {
+			el.removeAttribute(DOCK_MINIMIZED_ATTR);
+			const btn = el.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
+			btn?.remove();
+		}
+	}
+
+	function syncQuestionDock(active: boolean) {
+		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		if (!shell || !active) {
+			dockMinimized = false;
+			lastDockQuestionSignature = null;
+			cleanupQuestionDockToggle();
+			return;
+		}
+
+		// Only show the Hide/Show toggle when an expanded Question or Practice dock is active
+		// (and NOT already collapsed into LearnHarness's own bar / reveal invitation).
+		const hasNativeCollapsedBar = Boolean(
+			shell.querySelector('[data-testid="question-dock-bar"], [data-testid="teach-check-reveal"], [data-testid="practice-dock-bar"]'),
+		);
+		const questionDock = shell.querySelector<HTMLElement>('[data-testid="question-dock"]');
+		const practiceDock = shell.querySelector<HTMLElement>('[data-testid="practice-dock"]');
+		const activeDock = !hasNativeCollapsedBar ? (questionDock ?? practiceDock) : null;
+
+		if (!activeDock) {
+			dockMinimized = false;
+			lastDockQuestionSignature = null;
+			cleanupQuestionDockToggle(shell);
+			return;
+		}
+
+		const isPractice = activeDock === practiceDock;
+		const signature = `${options.getPathname()}::${isPractice ? "practice" : "question"}::${(activeDock.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80)}`;
+		if (lastDockQuestionSignature !== null && lastDockQuestionSignature !== signature) {
+			// A new question/problem arrived or route changed — expand it automatically.
+			dockMinimized = false;
+		}
+		lastDockQuestionSignature = signature;
+
+		let toggleBtn = shell.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
+		if (!toggleBtn) {
+			toggleBtn = document.createElement("button");
+			toggleBtn.type = "button";
+			toggleBtn.className = "lh-ml-dock-toggle";
+			toggleBtn.setAttribute(OWNED_ATTR, "true");
+			toggleBtn.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				dockMinimized = !dockMinimized;
+				syncQuestionDock(lastDetection.active);
+			});
+			shell.insertBefore(toggleBtn, shell.firstChild);
+		}
+
+		const noun = isPractice ? "problem" : "question";
+		if (dockMinimized) {
+			shell.setAttribute(DOCK_MINIMIZED_ATTR, "true");
+			toggleBtn.textContent = `⌃ Show ${noun} · Ready to answer`;
+			toggleBtn.setAttribute("aria-expanded", "false");
+			toggleBtn.setAttribute("aria-label", `Show ${noun}`);
+		} else {
+			shell.removeAttribute(DOCK_MINIMIZED_ATTR);
+			toggleBtn.textContent = `⌄ Hide ${noun} · View chat`;
+			toggleBtn.setAttribute("aria-expanded", "true");
+			toggleBtn.setAttribute("aria-label", `Hide ${noun} to view chat`);
+		}
+	}
+
 	function syncSettingsDialog(active: boolean) {
 		const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
 		if (!dialog) {
@@ -273,6 +349,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			html.removeAttribute(ROOT_TOUCH_ATTR);
 			removeOverlayNodes();
 			syncSettingsDialog(false);
+			syncQuestionDock(false);
 			if (changed) options.onDetectionChange?.(detection);
 			return;
 		}
@@ -302,6 +379,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		tip.hidden = !showTip;
 
 		syncSettingsDialog(true);
+		syncQuestionDock(true);
 
 		if (changed) {
 			options.onDetectionChange?.(detection);
@@ -384,6 +462,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			document.documentElement.removeAttribute(ROOT_TOUCH_ATTR);
 			const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
 			if (dialog) cleanupSettingsDialog(dialog);
+			cleanupQuestionDockToggle();
 			removeOverlayNodes();
 		},
 	};

@@ -71,6 +71,7 @@
 html[data-lh-mobile-layout="active"],
 html[data-lh-mobile-layout="active"] body {
 	overflow-x: clip;
+	overscroll-behavior-y: none !important;
 	-webkit-text-size-adjust: 100%;
 }
 
@@ -245,6 +246,48 @@ html[data-lh-mobile-layout="active"] .lh-ml-row {
 }
 
 /* ─── Chat, Question Dock, Composer & StatsBar ─── */
+
+/* Prevent pull-to-refresh scroll chaining inside the question/practice card and cap height so chat stays reachable */
+html[data-lh-mobile-layout="active"] [data-dock-viewport],
+html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
+	overscroll-behavior: contain !important;
+	-webkit-overflow-scrolling: touch;
+}
+
+html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
+	max-height: 46dvh !important;
+}
+
+/* Mobile Hide/Show Question toggle bar at the top of an active Question/Practice card */
+.lh-ml-dock-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 12px;
+	border: none;
+	border-bottom: 1px solid color-mix(in srgb, var(--border, #434343) 70%, transparent);
+	background: color-mix(in srgb, var(--muted, #1c1c1c) 70%, transparent);
+	color: var(--muted-foreground, #8d8d8d);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-dock-minimized="true"] .lh-ml-dock-toggle {
+	border-bottom: none;
+	min-height: 44px;
+	color: var(--foreground, #e6e6e6);
+	background: var(--card, #1c1c1c);
+}
+
+/* Hide the expanded question/practice form while keeping React mounted so drafts & selections survive */
+html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-dock-minimized="true"] > :not(.lh-ml-dock-toggle) {
+	display: none !important;
+}
 
 html[data-lh-mobile-layout="active"] [data-testid="stats-bar"] {
 	flex-wrap: wrap !important;
