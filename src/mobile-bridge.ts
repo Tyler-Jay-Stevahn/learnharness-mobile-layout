@@ -6,7 +6,9 @@
  * - Two-screen Master/Detail Settings navigation (Menu list -> Section detail + "<- Settings" back button)
  */
 import {
+	BOTTOM_OVERSCROLL_TRIGGER_PX,
 	detectMobileLayout,
+	evaluateBottomOverscrollPull,
 	evaluateDockDragDecision,
 	type MobileDetectionResult,
 	type MobileLayoutSettings,
@@ -15,6 +17,7 @@ import {
 const OWNED_ATTR = "data-lh-ml-owned";
 const ROOT_ACTIVE_ATTR = "data-lh-mobile-layout";
 const ROOT_TOUCH_ATTR = "data-lh-mobile-touch";
+const ROOT_DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized-global";
 const SETTINGS_VIEW_ATTR = "data-lh-mobile-settings-view";
 const DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized";
 const LOCAL_TIP_KEY = "lh-mobile-layout-tip-dismissed";
@@ -71,6 +74,23 @@ function closeSidebar(): void {
 	window.dispatchEvent(new Event("lh:kbd-toggle-sidebar"));
 }
 
+function findChatScroller(): HTMLElement | null {
+	const spacer = document.querySelector<HTMLElement>('[data-testid="dock-spacer"]');
+	let el = spacer?.parentElement ?? null;
+	while (el && el !== document.body) {
+		const style = window.getComputedStyle(el);
+		if ((style.overflowY === "auto" || style.overflowY === "scroll") && el.scrollHeight >= el.clientHeight) {
+			return el;
+		}
+		el = el.parentElement;
+	}
+	return null;
+}
+
+function distanceFromBottom(scroller: HTMLElement): number {
+	return Math.max(0, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+}
+
 export function createMobileBridge(options: MobileBridgeOptions) {
 	let disposed = false;
 	let rafHandle: number | null = null;
@@ -81,6 +101,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	let currentSectionTestId: string | null = null;
 	let dockMinimized = false;
 	let lastDockQuestionSignature: string | null = null;
+	let restoringUntil = 0;
 
 	// Dimmed backdrop behind the full-width 288px slide-over sidebar drawer.
 	const backdrop = document.createElement("div");
@@ -201,6 +222,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	}
 
 	function cleanupQuestionDockToggle(shell?: HTMLElement | null) {
+		document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
 		const targets = shell
 			? [shell]
 			: Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
@@ -208,9 +230,32 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			el.removeAttribute(DOCK_MINIMIZED_ATTR);
 			el.style.removeProperty("transform");
 			el.style.removeProperty("transition");
+			el.style.removeProperty("--lh-ml-pull-progress");
 			const handle = el.querySelector<HTMLElement>(`[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
 			handle?.remove();
 		}
+	}
+
+	function expandNativeCollapsedBarIfPresent(shell: HTMLElement) {
+		const nativeBar = shell.querySelector<HTMLButtonElement>(
+			'[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]',
+		);
+		if (nativeBar) {
+			nativeBar.click();
+		}
+	}
+
+	function setDockMinimized(nextMinimized: boolean, shell: HTMLElement) {
+		dockMinimized = nextMinimized;
+		if (!nextMinimized) {
+			// Guard against the 1-frame window while React unmounts nativeCollapsedBar after clicking it.
+			restoringUntil = Date.now() + 500;
+			// If LearnHarness natively collapsed the card while the user was scrolled up,
+			// expand it through LearnHarness's own bar click so first-time and subsequent
+			// restores behave identically.
+			expandNativeCollapsedBarIfPresent(shell);
+		}
+		syncQuestionDock(lastDetection.active);
 	}
 
 	function attachDockDragGesture(handle: HTMLElement, shell: HTMLElement) {
@@ -220,6 +265,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		let lastDy = 0;
 
 		const resetTransform = (animate: boolean) => {
+			shell.style.removeProperty("--lh-ml-pull-progress");
 			if (animate) {
 				shell.style.transition = "transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
 				shell.style.transform = "translateY(0)";
@@ -260,9 +306,11 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 				const offset = dy >= 0 ? Math.min(dy, 200) : Math.max(dy * 0.15, -12);
 				shell.style.transform = `translateY(${offset}px)`;
 			} else {
-				// Dragging up lifts the minimized bar smoothly; tiny resistance downward.
-				const offset = dy <= 0 ? Math.max(dy, -80) : Math.min(dy * 0.15, 10);
+				// Dragging up lifts the minimized bar smoothly and shows progress toward the 56px threshold.
+				const offset = dy <= 0 ? Math.max(dy, -96) : Math.min(dy * 0.15, 10);
 				shell.style.transform = `translateY(${offset}px)`;
+				const progress = dy < 0 ? Math.min(1, Math.abs(dy) / 56) : 0;
+				shell.style.setProperty("--lh-ml-pull-progress", progress.toFixed(3));
 			}
 		});
 
@@ -284,9 +332,8 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 				? dockMinimized
 				: evaluateDockDragDecision(dockMinimized, dy, durationMs);
 			if (nextMinimized !== dockMinimized) {
-				dockMinimized = nextMinimized;
 				resetTransform(false);
-				syncQuestionDock(lastDetection.active);
+				setDockMinimized(nextMinimized, shell);
 			} else {
 				resetTransform(true);
 			}
@@ -305,29 +352,44 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			return;
 		}
 
-		// Only show the drag handle when an expanded Question or Practice dock is active
-		// (and NOT already collapsed into LearnHarness's own bar / reveal invitation).
-		const hasNativeCollapsedBar = Boolean(
-			shell.querySelector('[data-testid="question-dock-bar"], [data-testid="teach-check-reveal"], [data-testid="practice-dock-bar"]'),
-		);
-		const questionDock = shell.querySelector<HTMLElement>('[data-testid="question-dock"]');
-		const practiceDock = shell.querySelector<HTMLElement>('[data-testid="practice-dock"]');
-		const activeDock = !hasNativeCollapsedBar ? (questionDock ?? practiceDock) : null;
-
-		if (!activeDock) {
+		// Do not interfere with LearnHarness's initial teach-check reveal invitation ("Check your understanding").
+		const isRevealPending = Boolean(shell.querySelector('[data-testid="teach-check-reveal"]'));
+		if (isRevealPending) {
 			dockMinimized = false;
 			lastDockQuestionSignature = null;
 			cleanupQuestionDockToggle(shell);
 			return;
 		}
 
-		const isPractice = activeDock === practiceDock;
-		const signature = `${options.getPathname()}::${isPractice ? "practice" : "question"}::${(activeDock.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80)}`;
+		const questionDock = shell.querySelector<HTMLElement>('[data-testid="question-dock"]');
+		const practiceDock = shell.querySelector<HTMLElement>('[data-testid="practice-dock"]');
+		const nativeCollapsedBar = shell.querySelector<HTMLElement>(
+			'[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]',
+		);
+		const activeDock = questionDock ?? practiceDock;
+
+		if (!activeDock && !nativeCollapsedBar) {
+			dockMinimized = false;
+			lastDockQuestionSignature = null;
+			cleanupQuestionDockToggle(shell);
+			return;
+		}
+
+		const isPractice = Boolean(practiceDock || shell.querySelector('[data-testid="practice-dock-bar"]'));
+		const sigSource = activeDock ?? nativeCollapsedBar!;
+		const signature = `${options.getPathname()}::${isPractice ? "practice" : "question"}::${(sigSource.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 80)}`;
 		if (lastDockQuestionSignature !== null && lastDockQuestionSignature !== signature) {
-			// A new question/problem arrived or route changed — expand it automatically.
+			// A brand-new question/problem arrived or route changed — expand it automatically.
 			dockMinimized = false;
 		}
 		lastDockQuestionSignature = signature;
+
+		// If LearnHarness natively folded the card because the user scrolled up (even without dragging our handle),
+		// lock it into our consistent minimized mode so scrolling back down through the explanation will NOT
+		// prematurely pop the question card open until the user deliberately pulls past the bottom or drags up!
+		if (nativeCollapsedBar && !dockMinimized && Date.now() >= restoringUntil) {
+			dockMinimized = true;
+		}
 
 		let handle = shell.querySelector<HTMLElement>(`[${OWNED_ATTR}="true"].lh-ml-dock-toggle`);
 		if (!handle) {
@@ -335,12 +397,15 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			handle.className = "lh-ml-dock-toggle";
 			handle.setAttribute(OWNED_ATTR, "true");
 			handle.setAttribute("role", "group");
+			const progressFill = document.createElement("span");
+			progressFill.className = "lh-ml-dock-progress";
+			progressFill.setAttribute("aria-hidden", "true");
 			const grip = document.createElement("span");
 			grip.className = "lh-ml-dock-grip";
 			grip.setAttribute("aria-hidden", "true");
 			const label = document.createElement("span");
 			label.className = "lh-ml-dock-label";
-			handle.append(grip, label);
+			handle.append(progressFill, grip, label);
 			attachDockDragGesture(handle, shell);
 			shell.insertBefore(handle, shell.firstChild);
 		}
@@ -349,10 +414,12 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		const noun = isPractice ? "problem" : "question";
 		if (dockMinimized) {
 			shell.setAttribute(DOCK_MINIMIZED_ATTR, "true");
-			if (labelEl) labelEl.textContent = `⌃ Drag up to return to ${noun}`;
-			handle.setAttribute("aria-label", `Drag up to return to ${noun}`);
+			document.documentElement.setAttribute(ROOT_DOCK_MINIMIZED_ATTR, "true");
+			if (labelEl) labelEl.textContent = `⌃ Pull up here or at bottom for ${noun}`;
+			handle.setAttribute("aria-label", `Drag up or pull at bottom of chat to return to ${noun}`);
 		} else {
 			shell.removeAttribute(DOCK_MINIMIZED_ATTR);
+			document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
 			if (labelEl) labelEl.textContent = `⌄ Drag down to view chat`;
 			handle.setAttribute("aria-label", `Drag down to hide ${noun} and view chat`);
 		}
@@ -515,11 +582,103 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		attributeFilter: ["aria-hidden", "aria-current", "hidden"],
 	});
 
+	// Deliberate bottom-of-chat overscroll pull: when minimized, scrolling normally to the end of
+	// the last explanation NEVER pops the question up; once already at the bottom, continuing to
+	// swipe down (finger moving up >= 90px) smoothly fills the bottom bar and opens the question.
+	let touchPullTracking = false;
+	let touchPullStartY = 0;
+	let touchPullDistance = 0;
+
+	const resetBottomPullVisual = () => {
+		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		if (!shell) return;
+		shell.style.removeProperty("--lh-ml-pull-progress");
+		if (shell.style.transform) {
+			shell.style.transition = "transform 160ms ease";
+			shell.style.transform = "translateY(0)";
+			window.setTimeout(() => {
+				if (!touchPullTracking) {
+					shell.style.removeProperty("transform");
+					shell.style.removeProperty("transition");
+				}
+			}, 170);
+		}
+	};
+
+	const onTouchStart = (event: TouchEvent) => {
+		touchPullTracking = false;
+		touchPullDistance = 0;
+		if (disposed || !lastDetection.active || !dockMinimized || event.touches.length !== 1) return;
+		const target = event.target instanceof Element ? event.target : null;
+		if (!target || target.closest(".lh-ml-dock-toggle") || target.closest("aside") || target.closest('[data-testid="settings-dialog"]')) {
+			return;
+		}
+		const scroller = findChatScroller();
+		if (!scroller || !scroller.contains(target)) return;
+		// Only start counting overscroll if the learner is ALREADY at the bottom when this swipe begins!
+		if (distanceFromBottom(scroller) <= 12) {
+			touchPullTracking = true;
+			touchPullStartY = event.touches[0]!.clientY;
+		}
+	};
+
+	const onTouchMove = (event: TouchEvent) => {
+		if (!touchPullTracking || disposed || !lastDetection.active || !dockMinimized || event.touches.length !== 1) return;
+		const scroller = findChatScroller();
+		if (!scroller || distanceFromBottom(scroller) > 12) {
+			touchPullTracking = false;
+			touchPullDistance = 0;
+			resetBottomPullVisual();
+			return;
+		}
+		const pull = touchPullStartY - event.touches[0]!.clientY; // positive when swiping finger up (scrolling down past bottom)
+		if (pull <= 0) {
+			touchPullDistance = 0;
+			resetBottomPullVisual();
+			return;
+		}
+		touchPullDistance = pull;
+		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		if (shell) {
+			const progress = Math.min(1, pull / BOTTOM_OVERSCROLL_TRIGGER_PX);
+			shell.style.transition = "none";
+			shell.style.setProperty("--lh-ml-pull-progress", progress.toFixed(3));
+			shell.style.transform = `translateY(${-Math.min(22, pull * 0.22)}px)`;
+		}
+	};
+
+	const onTouchEnd = () => {
+		if (!touchPullTracking) return;
+		const pulled = touchPullDistance;
+		touchPullTracking = false;
+		touchPullDistance = 0;
+		const scroller = findChatScroller();
+		const shell = document.querySelector<HTMLElement>("[data-attachment-composer]");
+		if (
+			scroller
+			&& shell
+			&& lastDetection.active
+			&& dockMinimized
+			&& evaluateBottomOverscrollPull(distanceFromBottom(scroller), pulled)
+		) {
+			shell.style.removeProperty("--lh-ml-pull-progress");
+			shell.style.removeProperty("transform");
+			shell.style.removeProperty("transition");
+			setDockMinimized(false, shell);
+		} else {
+			resetBottomPullVisual();
+		}
+	};
+
 	window.addEventListener("resize", onViewportChange, { passive: true });
 	window.addEventListener("orientationchange", onViewportChange, { passive: true });
 	window.addEventListener("popstate", onViewportChange, { passive: true });
 	window.visualViewport?.addEventListener("resize", onViewportChange, { passive: true });
 	document.addEventListener("click", onDocClick, true);
+	document.addEventListener("touchstart", onTouchStart, { passive: true });
+	document.addEventListener("touchmove", onTouchMove, { passive: true });
+	document.addEventListener("touchend", onTouchEnd, { passive: true });
+	document.addEventListener("touchcancel", onTouchEnd, { passive: true });
 
 	syncNow();
 
@@ -544,8 +703,13 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			window.removeEventListener("popstate", onViewportChange);
 			window.visualViewport?.removeEventListener("resize", onViewportChange);
 			document.removeEventListener("click", onDocClick, true);
+			document.removeEventListener("touchstart", onTouchStart);
+			document.removeEventListener("touchmove", onTouchMove);
+			document.removeEventListener("touchend", onTouchEnd);
+			document.removeEventListener("touchcancel", onTouchEnd);
 			document.documentElement.removeAttribute(ROOT_ACTIVE_ATTR);
 			document.documentElement.removeAttribute(ROOT_TOUCH_ATTR);
+			document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
 			const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
 			if (dialog) cleanupSettingsDialog(dialog);
 			cleanupQuestionDockToggle();

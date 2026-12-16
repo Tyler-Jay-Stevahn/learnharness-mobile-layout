@@ -260,6 +260,8 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 
 /* Mobile drag handle at the top of an active Question/Practice card */
 .lh-ml-dock-toggle {
+	position: relative;
+	overflow: hidden;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -282,6 +284,16 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 	transition: background-color 120ms ease, color 120ms ease;
 }
 
+/* Subtle horizontal progress bar filling as you pull up to open the minimized question */
+.lh-ml-dock-progress {
+	position: absolute;
+	inset: 0;
+	transform-origin: left center;
+	transform: scaleX(var(--lh-ml-pull-progress, 0));
+	background: color-mix(in srgb, var(--lh-accent, var(--foreground, #e6e6e6)) 20%, transparent);
+	pointer-events: none;
+}
+
 .lh-ml-dock-toggle.is-dragging {
 	cursor: grabbing;
 	background: var(--accent, #2a2a2a);
@@ -289,6 +301,8 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 }
 
 .lh-ml-dock-grip {
+	position: relative;
+	z-index: 1;
 	width: 34px;
 	height: 3px;
 	border-radius: 999px;
@@ -296,6 +310,8 @@ html[data-lh-mobile-layout="active"] [data-dock-scroll-area] {
 }
 
 .lh-ml-dock-label {
+	position: relative;
+	z-index: 1;
 	line-height: 1.2;
 }
 
@@ -309,6 +325,11 @@ html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-d
 
 html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-dock-minimized="true"] .lh-ml-dock-grip {
 	background: color-mix(in srgb, var(--foreground, #e6e6e6) 48%, transparent);
+}
+
+/* Collapse the tall dock spacer while minimized so the last explanation sits cleanly above the slim bar */
+html[data-lh-mobile-layout="active"][data-lh-mobile-dock-minimized-global="true"] [data-testid="dock-spacer"] {
+	height: 76px !important;
 }
 
 /* Hide the expanded question/practice form while keeping React mounted so drafts & selections survive */

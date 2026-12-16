@@ -9,6 +9,7 @@ import {
 	DEFAULT_MOBILE_LAYOUT_SETTINGS,
 	describeDetectionReason,
 	detectMobileLayout,
+	evaluateBottomOverscrollPull,
 	evaluateDockDragDecision,
 	isMobileUserAgent,
 	sanitizeMobileLayoutSettings,
@@ -111,11 +112,20 @@ test("evaluateDockDragDecision requires real drag or flick and ignores taps", ()
 	// Expanded: quick downward flick >= 16px minimizes
 	assert.equal(evaluateDockDragDecision(false, 20, 40), true);
 
-	// Minimized: simple tap / jitter does not expand
+	// Minimized: simple tap / small upward drag does not expand (harder to accidentally trigger)
 	assert.equal(evaluateDockDragDecision(true, 0, 80), true);
-	assert.equal(evaluateDockDragDecision(true, -8, 120), true);
-	// Minimized: drag up past -28px restores
-	assert.equal(evaluateDockDragDecision(true, -32, 300), false);
-	// Minimized: quick upward flick <= -14px restores
-	assert.equal(evaluateDockDragDecision(true, -18, 35), false);
+	assert.equal(evaluateDockDragDecision(true, -35, 300), true);
+	// Minimized: deliberate upward drag past -56px restores
+	assert.equal(evaluateDockDragDecision(true, -60, 300), false);
+	// Minimized: strong upward flick <= -30px restores
+	assert.equal(evaluateDockDragDecision(true, -32, 45), false);
+});
+
+test("evaluateBottomOverscrollPull only triggers when already at bottom with deliberate pull", () => {
+	// Not at bottom yet => never triggers even on long swipe
+	assert.equal(evaluateBottomOverscrollPull(40, 150), false);
+	// At bottom, casual scroll / short pull => does not trigger
+	assert.equal(evaluateBottomOverscrollPull(0, 60), false);
+	// At bottom, deliberate >= 90px pull => triggers restore
+	assert.equal(evaluateBottomOverscrollPull(4, 92), true);
 });

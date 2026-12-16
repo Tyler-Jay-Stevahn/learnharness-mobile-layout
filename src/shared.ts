@@ -178,8 +178,8 @@ export function describeDetectionReason(result: MobileDetectionResult): string {
 /**
  * Pure gesture decision for the mobile question-card drag handle.
  * - Expanded card: drag downward (>= 36px, or quick downward flick >= 16px) => minimize.
- * - Minimized card: drag upward (<= -28px, or quick upward flick <= -14px) => restore.
- * - Simple taps / tiny jitters never toggle state.
+ * - Minimized card: deliberate upward drag (<= -56px, or strong upward flick <= -30px) => restore.
+ * - Simple taps / light brushes never toggle state.
  */
 export function evaluateDockDragDecision(
 	currentlyMinimized: boolean,
@@ -193,7 +193,23 @@ export function evaluateDockDragDecision(
 		if (deltaY >= 16 && velocity >= 0.35) return true;
 		return false;
 	}
-	if (deltaY <= -28) return false;
-	if (deltaY <= -14 && velocity <= -0.35) return false;
+	if (deltaY <= -56) return false;
+	if (deltaY <= -30 && velocity <= -0.45) return false;
 	return true;
+}
+
+/**
+ * Pure threshold check for "keep swiping down at the bottom of the chat to bring up the question".
+ * Requires the learner to ALREADY be at the bottom of the transcript (distanceFromBottom <= 12px)
+ * and then pull deliberately upward (finger moving up => pullDistance >= 90px) so casual reading
+ * of the last explanation never accidentally pops the question card open.
+ */
+export const BOTTOM_OVERSCROLL_TRIGGER_PX = 90;
+
+export function evaluateBottomOverscrollPull(
+	distanceFromBottomPx: number,
+	pullDistancePx: number,
+): boolean {
+	if (distanceFromBottomPx > 12) return false;
+	return pullDistancePx >= BOTTOM_OVERSCROLL_TRIGGER_PX;
 }
