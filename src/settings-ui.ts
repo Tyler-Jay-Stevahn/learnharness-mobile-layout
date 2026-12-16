@@ -10,7 +10,7 @@ import {
 	type MobileLayoutSettings,
 } from "./shared.ts";
 
-const PLUGIN_VERSION = "0.3.5";
+const PLUGIN_VERSION = "0.3.6";
 const TESTED_LEARNHARNESS_BUILD = "LearnHarness v0.9.1 (d283aa11)";
 
 export interface SettingsViewDeps {

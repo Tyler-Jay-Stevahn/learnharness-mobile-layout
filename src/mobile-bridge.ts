@@ -99,7 +99,7 @@ function findChatScroller(): HTMLElement | null {
 }
 
 const ACTIVE_DOCK_SELECTOR = '[data-testid="question-dock"], [data-testid="practice-dock"], [data-testid="plugin-question-dock"], [data-testid="plugin-problem-dock"]';
-const NATIVE_COLLAPSED_BAR_SELECTOR = '[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]';
+const NATIVE_COLLAPSED_BAR_SELECTOR = '[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"], [data-testid="teach-check-reveal"]';
 
 function findVisibleActiveDockShell(): HTMLElement | null {
 	const shells = document.querySelectorAll<HTMLElement>("[data-attachment-composer]");
@@ -264,9 +264,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	}
 
 	function expandNativeCollapsedBarIfPresent(shell: HTMLElement) {
-		const nativeBar = shell.querySelector<HTMLButtonElement>(
-			'[data-testid="question-dock-bar"], [data-testid="practice-dock-bar"]',
-		);
+		const nativeBar = shell.querySelector<HTMLButtonElement>(NATIVE_COLLAPSED_BAR_SELECTOR);
 		if (nativeBar) {
 			nativeBar.click();
 		}
@@ -383,15 +381,6 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 
 		// Clean any stale handles left on background/hidden kept-alive route shells.
 		cleanupQuestionDockToggle(shell);
-
-		// Do not interfere with LearnHarness's initial teach-check reveal invitation ("Check your understanding").
-		const isRevealPending = Boolean(shell.querySelector('[data-testid="teach-check-reveal"]'));
-		if (isRevealPending) {
-			dockMinimized = false;
-			lastDockQuestionSignature = null;
-			cleanupQuestionDockToggle();
-			return;
-		}
 
 		const activeDock = shell.querySelector<HTMLElement>(ACTIVE_DOCK_SELECTOR);
 		const nativeCollapsedBar = shell.querySelector<HTMLElement>(NATIVE_COLLAPSED_BAR_SELECTOR);
