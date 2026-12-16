@@ -184,17 +184,8 @@ html[data-lh-mobile-layout="active"] aside[aria-hidden="true"] {
 	min-width: 0;
 }
 
-.lh-ml-tip-btn {
+.lh-ml-tip-btn-slot {
 	flex-shrink: 0;
-	min-height: 32px;
-	padding: 4px 10px;
-	border-radius: 6px;
-	border: 1px solid var(--border, #434343);
-	background: var(--accent, #2a2a2a);
-	color: var(--foreground, #e6e6e6);
-	font-size: 12px;
-	font-weight: 500;
-	cursor: pointer;
 }
 
 /* ─── Two-Screen Master/Detail Settings Dialog ─── */

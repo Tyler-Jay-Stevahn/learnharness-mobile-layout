@@ -5,6 +5,7 @@
  * - Starts collapsed on mobile load so users land on the Graph view with a dismissible first-time tip
  * - Two-screen Master/Detail Settings navigation (Menu list -> Section detail + "<- Settings" back button)
  */
+import type { PluginUi } from "learnharness-plugin-api";
 import {
 	BOTTOM_OVERSCROLL_TRIGGER_PX,
 	detectMobileLayout,
@@ -20,9 +21,10 @@ const ROOT_TOUCH_ATTR = "data-lh-mobile-touch";
 const ROOT_DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized-global";
 const SETTINGS_VIEW_ATTR = "data-lh-mobile-settings-view";
 const DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized";
-const LOCAL_TIP_KEY = "lh-mobile-layout-tip-dismissed";
 
 export interface MobileBridgeOptions {
+	ui: PluginUi;
+	signal: AbortSignal;
 	getSettings: () => MobileLayoutSettings;
 	getPathname: () => string;
 	onDismissFirstTimeTip: () => void;
@@ -39,23 +41,6 @@ function readViewportEnv() {
 			? { userAgentDataMobile: nav.userAgentData.mobile }
 			: {}),
 	};
-}
-
-function readLocalTipDismissed(): boolean {
-	try {
-		return window.localStorage.getItem(LOCAL_TIP_KEY) === "1";
-	} catch {
-		return false;
-	}
-}
-
-function writeLocalTipDismissed(dismissed: boolean): void {
-	try {
-		if (dismissed) window.localStorage.setItem(LOCAL_TIP_KEY, "1");
-		else window.localStorage.removeItem(LOCAL_TIP_KEY);
-	} catch {
-		// Ignore storage restrictions.
-	}
 }
 
 function isSidebarOpen(aside: HTMLElement | null): boolean {
@@ -156,24 +141,31 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	tipText.className = "lh-ml-tip-text";
 	tipText.textContent = "Tap the sidebar button above to open your chats, start a new session, or open Settings.";
 
-	const tipDismissBtn = document.createElement("button");
-	tipDismissBtn.type = "button";
-	tipDismissBtn.className = "lh-ml-tip-btn";
-	tipDismissBtn.textContent = "Got it";
-	tipDismissBtn.addEventListener("click", (event) => {
-		event.preventDefault();
-		event.stopPropagation();
-		dismissTip();
-	});
+	let tipDismissedInMemory = false;
 
-	tip.append(tipArrow, tipText, tipDismissBtn);
+	const tipBtnSlot = document.createElement("span");
+	tipBtnSlot.className = "lh-ml-tip-btn-slot";
+	const tipDismissHandle = options.ui.mountButton(
+		tipBtnSlot,
+		{
+			label: "Got it",
+			variant: "secondary",
+			size: "sm",
+			onClick() {
+				dismissTip();
+			},
+		},
+		{ signal: options.signal },
+	);
+
+	tip.append(tipArrow, tipText, tipBtnSlot);
 
 	function isTipDismissed(): boolean {
-		return options.getSettings().firstTimeTipDismissed || readLocalTipDismissed();
+		return tipDismissedInMemory || options.getSettings().firstTimeTipDismissed;
 	}
 
 	function dismissTip(): void {
-		writeLocalTipDismissed(true);
+		tipDismissedInMemory = true;
 		tip.hidden = true;
 		if (!options.getSettings().firstTimeTipDismissed) {
 			options.onDismissFirstTimeTip();
@@ -707,13 +699,14 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	syncNow();
 
 	return {
-		refresh: scheduleSync,
+		refresh() {
+			if (!options.getSettings().firstTimeTipDismissed) {
+				tipDismissedInMemory = false;
+			}
+			scheduleSync();
+		},
 		getDetection(): MobileDetectionResult {
 			return lastDetection;
-		},
-		resetLocalTip() {
-			writeLocalTipDismissed(false);
-			scheduleSync();
 		},
 		dispose() {
 			disposed = true;
@@ -737,6 +730,7 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 			const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
 			if (dialog) cleanupSettingsDialog(dialog);
 			cleanupQuestionDockToggle();
+			tipDismissHandle.dispose();
 			removeOverlayNodes();
 		},
 	};

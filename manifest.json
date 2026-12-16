@@ -3,7 +3,7 @@
   "id": "mobile-layout",
   "name": "Mobile Layout",
   "icon": "smartphone",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "minAppVersion": "0.9.0",
   "author": "Tyler-Jay-Stevahn",
   "description": "Responsive mobile browser layout for LearnHarness with full-width slide-over sidebar drawer, two-screen Settings navigation, touch ergonomics, and automatic Mobile/Desktop site detection.",

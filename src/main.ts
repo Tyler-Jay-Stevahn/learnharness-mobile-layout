@@ -20,6 +20,8 @@ export function activate(ctx: PluginFrontendContext) {
 	};
 
 	const bridge = createMobileBridge({
+		ui: ctx.ui,
+		signal: ctx.signal,
 		getSettings: () => cachedSettings,
 		getPathname: () => ctx.app.pathname(),
 		onDismissFirstTimeTip() {
@@ -69,7 +71,6 @@ export function activate(ctx: PluginFrontendContext) {
 			detectionListeners.add(listener);
 			return () => { detectionListeners.delete(listener); };
 		},
-		resetLocalTip: () => bridge.resetLocalTip(),
 	}));
 
 	ctx.cleanup(() => {

@@ -10,7 +10,7 @@ import {
 	type MobileLayoutSettings,
 } from "./shared.ts";
 
-const PLUGIN_VERSION = "0.3.7";
+const PLUGIN_VERSION = "0.3.8";
 const TESTED_LEARNHARNESS_BUILD = "LearnHarness v0.9.1 (d283aa11)";
 
 export interface SettingsViewDeps {
@@ -20,7 +20,6 @@ export interface SettingsViewDeps {
 	getDetection: () => MobileDetectionResult;
 	subscribeSettings: (listener: (settings: MobileLayoutSettings) => void) => () => void;
 	subscribeDetection: (listener: (result: MobileDetectionResult) => void) => () => void;
-	resetLocalTip: () => void;
 }
 
 export function mountSettingsView(container: HTMLElement, signal: AbortSignal, deps: SettingsViewDeps): () => void {
@@ -258,7 +257,6 @@ export function mountSettingsView(container: HTMLElement, signal: AbortSignal, d
 			size: "sm",
 			disabled: true,
 			onClick() {
-				deps.resetLocalTip();
 				void commitPatch({ firstTimeTipDismissed: false });
 			},
 		},
