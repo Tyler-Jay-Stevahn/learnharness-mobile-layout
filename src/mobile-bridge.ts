@@ -1,0 +1,390 @@
+/**
+ * Live responsive mobile DOM bridge for LearnHarness:
+ * - Auto-detects Mobile site vs Desktop site (respecting Android Brave/Chrome "Desktop site")
+ * - Full-width 288px slide-over sidebar drawer with dimmed backdrop & auto-close on chat tap
+ * - Starts collapsed on mobile load so users land on the Graph view with a dismissible first-time tip
+ * - Two-screen Master/Detail Settings navigation (Menu list -> Section detail + "<- Settings" back button)
+ */
+import {
+	detectMobileLayout,
+	type MobileDetectionResult,
+	type MobileLayoutSettings,
+} from "./shared.ts";
+
+const OWNED_ATTR = "data-lh-ml-owned";
+const ROOT_ACTIVE_ATTR = "data-lh-mobile-layout";
+const ROOT_TOUCH_ATTR = "data-lh-mobile-touch";
+const SETTINGS_VIEW_ATTR = "data-lh-mobile-settings-view";
+const LOCAL_TIP_KEY = "lh-mobile-layout-tip-dismissed";
+
+export interface MobileBridgeOptions {
+	getSettings: () => MobileLayoutSettings;
+	getPathname: () => string;
+	onDismissFirstTimeTip: () => void;
+	onDetectionChange?: (result: MobileDetectionResult) => void;
+}
+
+function readViewportEnv() {
+	const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+	return {
+		innerWidth: window.innerWidth,
+		innerHeight: window.innerHeight,
+		userAgent: navigator.userAgent || "",
+		...(typeof nav.userAgentData?.mobile === "boolean"
+			? { userAgentDataMobile: nav.userAgentData.mobile }
+			: {}),
+	};
+}
+
+function readLocalTipDismissed(): boolean {
+	try {
+		return window.localStorage.getItem(LOCAL_TIP_KEY) === "1";
+	} catch {
+		return false;
+	}
+}
+
+function writeLocalTipDismissed(dismissed: boolean): void {
+	try {
+		if (dismissed) window.localStorage.setItem(LOCAL_TIP_KEY, "1");
+		else window.localStorage.removeItem(LOCAL_TIP_KEY);
+	} catch {
+		// Ignore storage restrictions.
+	}
+}
+
+function isSidebarOpen(aside: HTMLElement | null): boolean {
+	if (!aside) return false;
+	return aside.getAttribute("aria-hidden") === "false";
+}
+
+function closeSidebar(): void {
+	const aside = document.querySelector<HTMLElement>("aside");
+	if (!isSidebarOpen(aside)) return;
+	const closeBtn = aside?.querySelector<HTMLButtonElement>('button[aria-label="Close sidebar"]');
+	if (closeBtn) {
+		closeBtn.click();
+		return;
+	}
+	window.dispatchEvent(new Event("lh:kbd-toggle-sidebar"));
+}
+
+export function createMobileBridge(options: MobileBridgeOptions) {
+	let disposed = false;
+	let rafHandle: number | null = null;
+	let hasCollapsedOnInitialLoad = false;
+	let lastDetection: MobileDetectionResult = detectMobileLayout(readViewportEnv(), options.getSettings());
+	const initializedDialogs = new WeakSet<HTMLElement>();
+	const attachedDialogs = new WeakSet<HTMLElement>();
+	let currentSectionTestId: string | null = null;
+
+	// Dimmed backdrop behind the full-width 288px slide-over sidebar drawer.
+	const backdrop = document.createElement("div");
+	backdrop.className = "lh-ml-backdrop";
+	backdrop.setAttribute(OWNED_ATTR, "true");
+	backdrop.setAttribute("aria-hidden", "true");
+	backdrop.hidden = true;
+	backdrop.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		closeSidebar();
+	});
+
+	// First-time Graph tip suggesting the top-left sidebar pop-out button.
+	const tip = document.createElement("div");
+	tip.className = "lh-ml-tip";
+	tip.setAttribute(OWNED_ATTR, "true");
+	tip.setAttribute("role", "status");
+	tip.hidden = true;
+
+	const tipArrow = document.createElement("span");
+	tipArrow.className = "lh-ml-tip-arrow";
+	tipArrow.setAttribute("aria-hidden", "true");
+
+	const tipText = document.createElement("p");
+	tipText.className = "lh-ml-tip-text";
+	tipText.textContent = "Tap the sidebar button above to open your chats, start a new session, or open Settings.";
+
+	const tipDismissBtn = document.createElement("button");
+	tipDismissBtn.type = "button";
+	tipDismissBtn.className = "lh-ml-tip-btn";
+	tipDismissBtn.textContent = "Got it";
+	tipDismissBtn.addEventListener("click", (event) => {
+		event.preventDefault();
+		event.stopPropagation();
+		dismissTip();
+	});
+
+	tip.append(tipArrow, tipText, tipDismissBtn);
+
+	function isTipDismissed(): boolean {
+		return options.getSettings().firstTimeTipDismissed || readLocalTipDismissed();
+	}
+
+	function dismissTip(): void {
+		writeLocalTipDismissed(true);
+		tip.hidden = true;
+		if (!options.getSettings().firstTimeTipDismissed) {
+			options.onDismissFirstTimeTip();
+		}
+	}
+
+	function ensureOverlayNodesAttached() {
+		if (!backdrop.isConnected) document.body.appendChild(backdrop);
+		if (!tip.isConnected) document.body.appendChild(tip);
+	}
+
+	function removeOverlayNodes() {
+		backdrop.hidden = true;
+		tip.hidden = true;
+		backdrop.remove();
+		tip.remove();
+	}
+
+	function updateSettingsHeaderTitle(dialog: HTMLElement, view: "menu" | "detail") {
+		const heading = dialog.querySelector<HTMLElement>("header h2");
+		if (!heading) return;
+		if (!heading.dataset.lhMlOriginalTitle) {
+			heading.dataset.lhMlOriginalTitle = heading.textContent?.trim() || "Settings";
+		}
+		if (view === "menu") {
+			heading.textContent = heading.dataset.lhMlOriginalTitle;
+			return;
+		}
+		const activeBtn = dialog.querySelector<HTMLButtonElement>('[data-testid="settings-nav"] button[aria-current="true"]');
+		const label = activeBtn?.textContent?.trim();
+		heading.textContent = label || heading.dataset.lhMlOriginalTitle;
+	}
+
+	function setSettingsDialogView(dialog: HTMLElement, view: "menu" | "detail") {
+		dialog.setAttribute(SETTINGS_VIEW_ATTR, view);
+		updateSettingsHeaderTitle(dialog, view);
+		const content = dialog.querySelector<HTMLElement>('[data-testid="settings-content"]');
+		if (view === "detail" && content) {
+			content.scrollTop = 0;
+		}
+	}
+
+	function ensureSettingsBackButton(dialog: HTMLElement) {
+		const header = dialog.querySelector<HTMLElement>(":scope > header");
+		if (!header) return;
+		let backBtn = header.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-settings-back`);
+		if (!backBtn) {
+			backBtn = document.createElement("button");
+			backBtn.type = "button";
+			backBtn.className = "lh-ml-settings-back";
+			backBtn.setAttribute(OWNED_ATTR, "true");
+			backBtn.setAttribute("aria-label", "Back to Settings menu");
+			backBtn.textContent = "← Settings";
+			backBtn.addEventListener("click", (event) => {
+				event.preventDefault();
+				event.stopPropagation();
+				setSettingsDialogView(dialog, "menu");
+			});
+			header.insertBefore(backBtn, header.firstChild);
+		}
+	}
+
+	function cleanupSettingsDialog(dialog: HTMLElement) {
+		dialog.removeAttribute(SETTINGS_VIEW_ATTR);
+		const backBtn = dialog.querySelector<HTMLButtonElement>(`button[${OWNED_ATTR}="true"].lh-ml-settings-back`);
+		backBtn?.remove();
+		const heading = dialog.querySelector<HTMLElement>("header h2");
+		if (heading?.dataset.lhMlOriginalTitle) {
+			heading.textContent = heading.dataset.lhMlOriginalTitle;
+			delete heading.dataset.lhMlOriginalTitle;
+		}
+	}
+
+	function syncSettingsDialog(active: boolean) {
+		const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
+		if (!dialog) {
+			currentSectionTestId = null;
+			return;
+		}
+		if (!active) {
+			cleanupSettingsDialog(dialog);
+			return;
+		}
+
+		ensureSettingsBackButton(dialog);
+
+		if (!attachedDialogs.has(dialog)) {
+			attachedDialogs.add(dialog);
+			dialog.addEventListener("click", (event) => {
+				if (!lastDetection.active) return;
+				const target = event.target instanceof Element ? event.target : null;
+				const navBtn = target?.closest<HTMLButtonElement>('[data-testid="settings-nav"] button[data-testid^="settings-nav-"]');
+				if (navBtn) {
+					requestAnimationFrame(() => {
+						if (!disposed && lastDetection.active && dialog.isConnected) {
+							setSettingsDialogView(dialog, "detail");
+						}
+					});
+				}
+			});
+		}
+
+		const activeNavBtn = dialog.querySelector<HTMLButtonElement>('[data-testid="settings-nav"] button[aria-current="true"]');
+		const activeTestId = activeNavBtn?.getAttribute("data-testid") ?? null;
+
+		if (!initializedDialogs.has(dialog)) {
+			initializedDialogs.add(dialog);
+			currentSectionTestId = activeTestId;
+			// Deep links directly to a plugin's settings open straight into detail view;
+			// normal Settings opens to the full-screen section menu for maximum legibility.
+			const isPluginDeepLink = Boolean(activeTestId && activeTestId.startsWith("settings-nav-plugin:"));
+			setSettingsDialogView(dialog, isPluginDeepLink ? "detail" : "menu");
+			return;
+		}
+
+		// Programmatic section transitions (e.g., clicking "Open settings" on a plugin card)
+		if (activeTestId && activeTestId !== currentSectionTestId) {
+			currentSectionTestId = activeTestId;
+			if (activeTestId.startsWith("settings-nav-plugin:") && dialog.getAttribute(SETTINGS_VIEW_ATTR) !== "detail") {
+				setSettingsDialogView(dialog, "detail");
+			} else if (dialog.getAttribute(SETTINGS_VIEW_ATTR) === "detail") {
+				updateSettingsHeaderTitle(dialog, "detail");
+			}
+		} else if (dialog.getAttribute(SETTINGS_VIEW_ATTR) === "detail") {
+			updateSettingsHeaderTitle(dialog, "detail");
+		}
+	}
+
+	function syncNow() {
+		if (disposed) return;
+		const settings = options.getSettings();
+		const detection = detectMobileLayout(readViewportEnv(), settings);
+		const changed =
+			detection.active !== lastDetection.active
+			|| detection.reason !== lastDetection.reason
+			|| detection.viewportWidth !== lastDetection.viewportWidth
+			|| detection.viewportHeight !== lastDetection.viewportHeight;
+		lastDetection = detection;
+
+		const html = document.documentElement;
+		if (detection.active) {
+			html.setAttribute(ROOT_ACTIVE_ATTR, "active");
+			if (settings.largerTouchTargets) html.setAttribute(ROOT_TOUCH_ATTR, "large");
+			else html.removeAttribute(ROOT_TOUCH_ATTR);
+			ensureOverlayNodesAttached();
+		} else {
+			html.removeAttribute(ROOT_ACTIVE_ATTR);
+			html.removeAttribute(ROOT_TOUCH_ATTR);
+			removeOverlayNodes();
+			syncSettingsDialog(false);
+			if (changed) options.onDetectionChange?.(detection);
+			return;
+		}
+
+		const aside = document.querySelector<HTMLElement>("aside");
+		let sidebarOpen = isSidebarOpen(aside);
+
+		// Start collapsed on first mobile page load so the user lands cleanly on the Graph view.
+		if (!hasCollapsedOnInitialLoad && aside) {
+			hasCollapsedOnInitialLoad = true;
+			if (sidebarOpen) {
+				closeSidebar();
+				sidebarOpen = false;
+			}
+		}
+
+		backdrop.hidden = !sidebarOpen;
+
+		// Opening the sidebar means the user already found it — auto-dismiss the first-time tip.
+		if (sidebarOpen && !isTipDismissed()) {
+			dismissTip();
+		}
+
+		const dialogOpen = Boolean(document.querySelector('[data-testid="settings-dialog"]'));
+		const onGraphHome = options.getPathname() === "/";
+		const showTip = onGraphHome && !sidebarOpen && !dialogOpen && !isTipDismissed();
+		tip.hidden = !showTip;
+
+		syncSettingsDialog(true);
+
+		if (changed) {
+			options.onDetectionChange?.(detection);
+		}
+	}
+
+	function scheduleSync() {
+		if (disposed || rafHandle !== null) return;
+		rafHandle = requestAnimationFrame(() => {
+			rafHandle = null;
+			syncNow();
+		});
+	}
+
+	// Auto-close the slide-over sidebar drawer when tapping a chat or navigation link inside <aside>.
+	const onDocClick = (event: MouseEvent) => {
+		if (disposed || !lastDetection.active) return;
+		if (!options.getSettings().autoCloseSidebarOnSelect) return;
+		const target = event.target instanceof Element ? event.target : null;
+		const aside = target?.closest("aside");
+		if (!aside || !isSidebarOpen(aside)) return;
+		// Close when tapping a chat link, Home/Graph link, or Settings button inside the sidebar.
+		const navTarget = target?.closest('a[href], button[data-testid="new-chat-button"], button[data-testid="open-settings-button"]');
+		if (navTarget) {
+			queueMicrotask(() => {
+				if (!disposed && lastDetection.active) closeSidebar();
+			});
+		}
+	};
+
+	const onViewportChange = () => {
+		scheduleSync();
+	};
+
+	const observer = new MutationObserver((records) => {
+		for (const rec of records) {
+			const target = rec.target instanceof Element ? rec.target : null;
+			if (target?.hasAttribute(OWNED_ATTR)) continue;
+			scheduleSync();
+			return;
+		}
+	});
+	observer.observe(document.body, {
+		childList: true,
+		subtree: true,
+		attributes: true,
+		attributeFilter: ["aria-hidden", "aria-current", "hidden"],
+	});
+
+	window.addEventListener("resize", onViewportChange, { passive: true });
+	window.addEventListener("orientationchange", onViewportChange, { passive: true });
+	window.addEventListener("popstate", onViewportChange, { passive: true });
+	window.visualViewport?.addEventListener("resize", onViewportChange, { passive: true });
+	document.addEventListener("click", onDocClick, true);
+
+	syncNow();
+
+	return {
+		refresh: scheduleSync,
+		getDetection(): MobileDetectionResult {
+			return lastDetection;
+		},
+		resetLocalTip() {
+			writeLocalTipDismissed(false);
+			scheduleSync();
+		},
+		dispose() {
+			disposed = true;
+			if (rafHandle !== null) {
+				cancelAnimationFrame(rafHandle);
+				rafHandle = null;
+			}
+			observer.disconnect();
+			window.removeEventListener("resize", onViewportChange);
+			window.removeEventListener("orientationchange", onViewportChange);
+			window.removeEventListener("popstate", onViewportChange);
+			window.visualViewport?.removeEventListener("resize", onViewportChange);
+			document.removeEventListener("click", onDocClick, true);
+			document.documentElement.removeAttribute(ROOT_ACTIVE_ATTR);
+			document.documentElement.removeAttribute(ROOT_TOUCH_ATTR);
+			const dialog = document.querySelector<HTMLElement>('[data-testid="settings-dialog"]');
+			if (dialog) cleanupSettingsDialog(dialog);
+			removeOverlayNodes();
+		},
+	};
+}

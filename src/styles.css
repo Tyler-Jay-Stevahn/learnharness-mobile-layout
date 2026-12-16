@@ -1,0 +1,290 @@
+/* Mobile Layout plugin styles — strictly gated behind html[data-lh-mobile-layout="active"]
+   so desktop browsers and Android "Desktop site" mode remain 100% untouched. */
+
+/* ─── Plugin Settings page styles (always scoped to .lh-ml-settings) ─── */
+
+.lh-ml-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	font-size: 13px;
+	color: var(--foreground, inherit);
+}
+
+.lh-ml-intro {
+	margin: 0;
+	font-size: 12px;
+	line-height: 1.5;
+	color: var(--muted-foreground, #888);
+}
+
+.lh-ml-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 32px;
+}
+
+.lh-ml-row.is-dimmed {
+	opacity: 0.55;
+}
+
+.lh-ml-row-label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.lh-ml-row-controls {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	flex-shrink: 0;
+}
+
+.lh-ml-number-slot {
+	width: 78px;
+}
+
+.lh-ml-hint {
+	font-size: 11px;
+	color: var(--muted-foreground, #888);
+}
+
+.lh-ml-error {
+	margin: 0;
+	font-size: 12px;
+	color: var(--destructive, #ef4444);
+}
+
+.lh-ml-footnote {
+	margin: 2px 0 0;
+	font-size: 11px;
+	color: color-mix(in srgb, var(--muted-foreground, #888) 78%, transparent);
+}
+
+/* ─── Active Mobile Layout (Android / Phone browsers) ─── */
+
+html[data-lh-mobile-layout="active"],
+html[data-lh-mobile-layout="active"] body {
+	overflow-x: clip;
+	-webkit-text-size-adjust: 100%;
+}
+
+/* Full-width 288px slide-over sidebar drawer (keeps chat titles readable, never crushes content) */
+html[data-lh-mobile-layout="active"] aside {
+	position: fixed !important;
+	top: 0 !important;
+	left: 0 !important;
+	bottom: 0 !important;
+	z-index: 60 !important;
+	width: min(288px, 85vw) !important;
+	max-width: 85vw !important;
+	height: 100dvh !important;
+	transform: translateX(0) !important;
+	transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+	box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45) !important;
+}
+
+html[data-lh-mobile-layout="active"] aside > div {
+	width: 100% !important;
+	height: 100% !important;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html[data-lh-mobile-layout="active"] aside[aria-hidden="true"] {
+	transform: translateX(-100%) !important;
+	pointer-events: none !important;
+	box-shadow: none !important;
+}
+
+/* Dimmed backdrop behind the slide-over sidebar */
+.lh-ml-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 55;
+	background: rgba(0, 0, 0, 0.48);
+	backdrop-filter: blur(2px);
+	-webkit-backdrop-filter: blur(2px);
+}
+
+/* First-time Graph tip pointing to the top-left sidebar toggle */
+.lh-ml-tip {
+	position: fixed;
+	top: 52px;
+	left: 12px;
+	z-index: 45;
+	max-width: min(300px, calc(100vw - 24px));
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 10px 12px;
+	border-radius: 10px;
+	border: 1px solid var(--border, #434343);
+	background: var(--card, #1c1c1c);
+	color: var(--card-foreground, #e6e6e6);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.lh-ml-tip-arrow {
+	position: absolute;
+	top: -6px;
+	left: 14px;
+	width: 10px;
+	height: 10px;
+	transform: rotate(45deg);
+	background: var(--card, #1c1c1c);
+	border-top: 1px solid var(--border, #434343);
+	border-left: 1px solid var(--border, #434343);
+}
+
+.lh-ml-tip-text {
+	margin: 0;
+	flex: 1;
+	min-width: 0;
+}
+
+.lh-ml-tip-btn {
+	flex-shrink: 0;
+	min-height: 32px;
+	padding: 4px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--border, #434343);
+	background: var(--accent, #2a2a2a);
+	color: var(--foreground, #e6e6e6);
+	font-size: 12px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+/* ─── Two-Screen Master/Detail Settings Dialog ─── */
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"] {
+	width: 100vw !important;
+	max-width: 100vw !important;
+	height: 100dvh !important;
+	max-height: 100dvh !important;
+	border-radius: 0 !important;
+	border: none !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"] > header {
+	padding-left: 12px !important;
+	padding-right: 12px !important;
+	gap: 8px !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"] > header h2 {
+	font-size: 1.15rem !important;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.lh-ml-settings-back {
+	display: none;
+	align-items: center;
+	gap: 4px;
+	min-height: 36px;
+	padding: 4px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--border, #434343);
+	background: transparent;
+	color: var(--foreground, inherit);
+	font-size: 13px;
+	font-weight: 500;
+	white-space: nowrap;
+	flex-shrink: 0;
+	cursor: pointer;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="detail"] .lh-ml-settings-back {
+	display: inline-flex;
+}
+
+/* Screen 1: Full-width Settings menu list */
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="menu"] [data-testid="settings-nav"] {
+	width: 100% !important;
+	max-width: 100% !important;
+	border-right: none !important;
+	padding: 12px !important;
+	gap: 4px !important;
+	padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="menu"] [data-testid="settings-nav"] button {
+	min-height: 44px !important;
+	padding: 10px 14px !important;
+	font-size: 15px !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="menu"] [data-testid="settings-content"] {
+	display: none !important;
+}
+
+/* Screen 2: Full-width selected Settings section */
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="detail"] [data-testid="settings-nav"] {
+	display: none !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-testid="settings-dialog"][data-lh-mobile-settings-view="detail"] [data-testid="settings-content"] {
+	display: block !important;
+	width: 100% !important;
+	padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+}
+
+/* Stack plugin setting rows cleanly on narrow screens */
+html[data-lh-mobile-layout="active"] .lh-ml-row {
+	flex-wrap: wrap;
+	align-items: flex-start;
+}
+
+/* ─── Chat, Question Dock, Composer & StatsBar ─── */
+
+html[data-lh-mobile-layout="active"] [data-testid="stats-bar"] {
+	flex-wrap: wrap !important;
+	row-gap: 6px !important;
+	padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+
+html[data-lh-mobile-layout="active"] [data-attachment-composer] textarea,
+html[data-lh-mobile-layout="active"] [data-attachment-composer] input[type="text"],
+html[data-lh-mobile-layout="active"] [data-attachment-composer] input[type="number"] {
+	font-size: 16px !important;
+}
+
+/* Make hover-only inline buttons gently visible on touchscreens */
+@media (hover: none) {
+	html[data-lh-mobile-layout="active"] [data-testid="side-conversation-button"],
+	html[data-lh-mobile-layout="active"] .lh-tts-btn {
+		opacity: 0.8 !important;
+	}
+}
+
+/* Optional comfortable touch targets */
+html[data-lh-mobile-layout="active"][data-lh-mobile-touch="large"] aside a,
+html[data-lh-mobile-layout="active"][data-lh-mobile-touch="large"] aside button {
+	min-height: 40px;
+}
+
+html[data-lh-mobile-layout="active"][data-lh-mobile-touch="large"] [data-attachment-composer] button[role="radio"],
+html[data-lh-mobile-layout="active"][data-lh-mobile-touch="large"] [data-attachment-composer] button[data-plugin-choice] {
+	min-height: 44px;
+}
+
+/* Right side panel becomes a full-screen overlay sheet if opened on a phone */
+html[data-lh-mobile-layout="active"] [data-right-panel]:not([hidden]) {
+	position: fixed !important;
+	inset: 0 !important;
+	z-index: 50 !important;
+	width: 100vw !important;
+	max-width: 100vw !important;
+	height: 100dvh !important;
+	border-left: none !important;
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+}
