@@ -352,9 +352,17 @@ html[data-lh-mobile-layout="active"] [data-attachment-composer][data-lh-mobile-d
 	background: color-mix(in srgb, var(--foreground, #e6e6e6) 48%, transparent);
 }
 
-/* Collapse the tall dock spacer while minimized so the last explanation sits cleanly above the slim bar */
+/* Match the minimized dock spacer to the live dock block (minimized bar, optional
+   ReadingThinkingField, and wrapping StatsBar) plus clearance so the last explanation
+   and its bottom-aligned inline buttons (Read Aloud, Side Question) always scroll clear. */
 html[data-lh-mobile-layout="active"][data-lh-mobile-dock-minimized-global="true"] [data-testid="dock-spacer"] {
-	height: 76px !important;
+	height: var(--lh-ml-dock-spacer-height, 196px) !important;
+	flex-shrink: 0 !important;
+}
+
+/* Shorten the 96px bottom fade band while minimized so buttons near the bottom stay crisp */
+html[data-lh-mobile-layout="active"][data-lh-mobile-dock-minimized-global="true"] .lh-chat-dock-overlay > div:first-child {
+	height: 36px !important;
 }
 
 /* Hide the expanded question/practice form while keeping React mounted so drafts & selections survive */

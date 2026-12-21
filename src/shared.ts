@@ -213,3 +213,19 @@ export function evaluateBottomOverscrollPull(
 	if (distanceFromBottomPx > 12) return false;
 	return pullDistancePx >= BOTTOM_OVERSCROLL_TRIGGER_PX;
 }
+
+export const MINIMIZED_DOCK_CLEARANCE_PX = 64;
+export const MINIMIZED_DOCK_SPACER_MIN_PX = 160;
+
+/**
+ * Compute the bottom transcript spacer height while the mobile question/practice
+ * dock is minimized so the final explanation and its bottom-aligned inline buttons
+ * (such as Read Aloud and Side Question) can always scroll completely clear of the
+ * minimized bar, optional ReadingThinkingField, and wrapping StatsBar.
+ */
+export function computeMinimizedDockSpacerPx(dockBlockHeightPx: number): number {
+	const safeBlock = Number.isFinite(dockBlockHeightPx) && dockBlockHeightPx > 0
+		? Math.ceil(dockBlockHeightPx)
+		: 0;
+	return Math.max(MINIMIZED_DOCK_SPACER_MIN_PX, safeBlock + MINIMIZED_DOCK_CLEARANCE_PX);
+}

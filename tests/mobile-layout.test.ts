@@ -6,12 +6,15 @@ import test from "node:test";
 import { createSettingsStore } from "../src/settings-store.ts";
 import {
 	clampBreakpointPx,
+	computeMinimizedDockSpacerPx,
 	DEFAULT_MOBILE_LAYOUT_SETTINGS,
 	describeDetectionReason,
 	detectMobileLayout,
 	evaluateBottomOverscrollPull,
 	evaluateDockDragDecision,
 	isMobileUserAgent,
+	MINIMIZED_DOCK_CLEARANCE_PX,
+	MINIMIZED_DOCK_SPACER_MIN_PX,
 	sanitizeMobileLayoutSettings,
 } from "../src/shared.ts";
 
@@ -128,4 +131,12 @@ test("evaluateBottomOverscrollPull only triggers when already at bottom with del
 	assert.equal(evaluateBottomOverscrollPull(0, 60), false);
 	// At bottom, deliberate >= 90px pull => triggers restore
 	assert.equal(evaluateBottomOverscrollPull(4, 92), true);
+});
+
+test("computeMinimizedDockSpacerPx reserves full dock block height plus clearance", () => {
+	assert.equal(computeMinimizedDockSpacerPx(0), MINIMIZED_DOCK_SPACER_MIN_PX);
+	assert.equal(computeMinimizedDockSpacerPx(Number.NaN), MINIMIZED_DOCK_SPACER_MIN_PX);
+	assert.equal(computeMinimizedDockSpacerPx(80), MINIMIZED_DOCK_SPACER_MIN_PX);
+	assert.equal(computeMinimizedDockSpacerPx(120), 120 + MINIMIZED_DOCK_CLEARANCE_PX);
+	assert.equal(computeMinimizedDockSpacerPx(210.4), 211 + MINIMIZED_DOCK_CLEARANCE_PX);
 });

@@ -8,9 +8,11 @@
 import type { PluginUi } from "learnharness-plugin-api";
 import {
 	BOTTOM_OVERSCROLL_TRIGGER_PX,
+	computeMinimizedDockSpacerPx,
 	detectMobileLayout,
 	evaluateBottomOverscrollPull,
 	evaluateDockDragDecision,
+	MINIMIZED_DOCK_SPACER_MIN_PX,
 	type MobileDetectionResult,
 	type MobileLayoutSettings,
 } from "./shared.ts";
@@ -19,6 +21,7 @@ const OWNED_ATTR = "data-lh-ml-owned";
 const ROOT_ACTIVE_ATTR = "data-lh-mobile-layout";
 const ROOT_TOUCH_ATTR = "data-lh-mobile-touch";
 const ROOT_DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized-global";
+const ROOT_DOCK_SPACER_VAR = "--lh-ml-dock-spacer-height";
 const SETTINGS_VIEW_ATTR = "data-lh-mobile-settings-view";
 const DOCK_MINIMIZED_ATTR = "data-lh-mobile-dock-minimized";
 
@@ -97,6 +100,14 @@ function findVisibleActiveDockShell(): HTMLElement | null {
 	return null;
 }
 
+function findDockBlockElement(shell: HTMLElement): HTMLElement | null {
+	const overlay = shell.closest<HTMLElement>(".lh-chat-dock-overlay");
+	if (overlay?.lastElementChild instanceof HTMLElement) {
+		return overlay.lastElementChild;
+	}
+	return shell.parentElement;
+}
+
 function distanceFromBottom(scroller: HTMLElement): number {
 	return Math.max(0, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
 }
@@ -113,6 +124,15 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 	let lastDockQuestionSignature: string | null = null;
 	let restoringUntil = 0;
 	let isDockDragging = false;
+	let observedDockBlock: HTMLElement | null = null;
+
+	const dockBlockObserver = typeof ResizeObserver === "function"
+		? new ResizeObserver(() => {
+			if (!disposed && lastDetection.active && dockMinimized) {
+				updateMinimizedDockSpacer();
+			}
+		})
+		: null;
 
 	// Dimmed backdrop behind the full-width 288px slide-over sidebar drawer.
 	const backdrop = document.createElement("div");
@@ -239,9 +259,38 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		}
 	}
 
+	function clearMinimizedDockSpacer() {
+		if (observedDockBlock) {
+			dockBlockObserver?.unobserve(observedDockBlock);
+			observedDockBlock = null;
+		}
+		document.documentElement.style.removeProperty(ROOT_DOCK_SPACER_VAR);
+	}
+
+	function updateMinimizedDockSpacer(shell?: HTMLElement | null) {
+		if (disposed || !lastDetection.active || !dockMinimized) {
+			clearMinimizedDockSpacer();
+			return;
+		}
+		const activeShell = shell ?? findVisibleActiveDockShell();
+		const block = activeShell ? findDockBlockElement(activeShell) : null;
+		if (!block) {
+			document.documentElement.style.setProperty(ROOT_DOCK_SPACER_VAR, `${MINIMIZED_DOCK_SPACER_MIN_PX}px`);
+			return;
+		}
+		if (observedDockBlock !== block) {
+			if (observedDockBlock) dockBlockObserver?.unobserve(observedDockBlock);
+			observedDockBlock = block;
+			dockBlockObserver?.observe(block);
+		}
+		const heightPx = computeMinimizedDockSpacerPx(block.getBoundingClientRect().height);
+		document.documentElement.style.setProperty(ROOT_DOCK_SPACER_VAR, `${heightPx}px`);
+	}
+
 	function cleanupQuestionDockToggle(exceptShell?: HTMLElement | null) {
 		if (!exceptShell) {
 			document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
+			clearMinimizedDockSpacer();
 		}
 		const targets = Array.from(document.querySelectorAll<HTMLElement>("[data-attachment-composer]"));
 		for (const el of targets) {
@@ -427,11 +476,13 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 		if (dockMinimized) {
 			shell.setAttribute(DOCK_MINIMIZED_ATTR, "true");
 			document.documentElement.setAttribute(ROOT_DOCK_MINIMIZED_ATTR, "true");
+			updateMinimizedDockSpacer(shell);
 			if (labelEl) labelEl.textContent = `⌃ Pull up here or at bottom for ${noun}`;
 			handle.setAttribute("aria-label", `Drag up or pull at bottom of chat to return to ${noun}`);
 		} else {
 			shell.removeAttribute(DOCK_MINIMIZED_ATTR);
 			document.documentElement.removeAttribute(ROOT_DOCK_MINIMIZED_ATTR);
+			clearMinimizedDockSpacer();
 			if (labelEl) labelEl.textContent = `⌄ Drag down to view chat`;
 			handle.setAttribute("aria-label", `Drag down to hide ${noun} and view chat`);
 		}
@@ -715,6 +766,8 @@ export function createMobileBridge(options: MobileBridgeOptions) {
 				rafHandle = null;
 			}
 			observer.disconnect();
+			dockBlockObserver?.disconnect();
+			observedDockBlock = null;
 			window.removeEventListener("resize", onViewportChange);
 			window.removeEventListener("orientationchange", onViewportChange);
 			window.removeEventListener("popstate", onViewportChange);
